@@ -1,5 +1,5 @@
 """
-Assest Inventory Scanner -Project 1
+Asset Inventory Scanner - Project 1
 Scans lab network, parses Nmap output, generates CSV asset register
 """
 
@@ -10,7 +10,7 @@ import datetime
 import os
 
 # config
-NETWORK = "10.10.10.0/24"
+NETWORK = "192.0.2.0/24"
 OUTPUT_DIR = os.path.dirname(os.path.abspath(__file__))
 TIMESTAMP = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
 XML_OUTPUT = f"{OUTPUT_DIR}/scan_{TIMESTAMP}.xml"
@@ -147,7 +147,7 @@ def write_csv(assets, csv_file):
 
 def main():
 	print("=" * 50)
-	print("		Asset Inventory Scanner -Project 1")
+	print("		Asset Inventory Scanner - Project 1")
 	print("=" * 50)
 
 	os.makedirs(OUTPUT_DIR, exist_ok=True)

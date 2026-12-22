@@ -1,102 +1,74 @@
 # Nmap Asset Scanner
 
-A Python-based network asset discovery tool that wraps Nmap, parses XML output,
-and produces a structured CSV asset register mapped to NIST CSF 2.0 controls.
+A Python tool that runs an Nmap scan, parses the XML output, and writes a CSV asset register with a risk tier for each host. I use it to build the inventory for my home lab in Project 1 of a [six-project portfolio](https://alasall0.github.io).
 
-## Purpose
-
-This script automates asset inventory collection for small network environments.
-It maps directly to two NIST Cybersecurity Framework 2.0 Identify function controls:
-
-- **ID.AM-01** — Inventories of hardware managed by the organization are maintained
-- **ID.AM-02** — Inventories of software, services, and systems managed by the
-  organization are maintained
+It supports two NIST CSF 2.0 outcomes, ID.AM-01 for hardware inventory and ID.AM-02 for software and services inventory.
 
 ## Requirements
 
-- Python 3.8+
-- Nmap installed (`sudo apt install nmap`)
-- Must be run with `sudo` (OS detection requires raw packet privileges)
+- Python 3.8 or later, standard library only
+- Nmap (`sudo apt install nmap`)
+- Root privileges, because OS detection needs raw packet access
 
 ## Usage
+
+Set the `NETWORK` value near the top of `asset_scanner.py` to a range you are authorized to scan, then run the script.
 
 ```bash
 sudo python3 asset_scanner.py
 ```
 
-Output files are written to the same directory as the script:
-- `scan_<timestamp>.xml` — raw Nmap XML output
-- `asset_register_<timestamp>.csv` — parsed asset register
+Two files are written next to the script. Both are excluded from version control.
 
-## Nmap Flags Used
+- `scan_<timestamp>.xml` holds the raw Nmap output
+- `asset_register_<timestamp>.csv` holds the parsed register
+
+## How it scans
 
 | Flag | Purpose |
-|------|---------|
+|---|---|
 | `-sV` | Service version detection |
-| `-O` | OS detection |
-| `-T4` | Aggressive timing (faster scan) |
-| `--open` | Only report open ports |
-| `-oX` | Output to XML for parsing |
+| `-O` and `--osscan-guess` | OS detection, with a best guess when the match is not exact |
+| `-T4` | Faster timing |
+| `--open` | Report open ports only |
+| `-oX` | XML output for parsing |
 
-## Risk Tier Logic
+## Risk tiers
 
-Risk tiers are based on attack surface exposure, not vulnerability scoring.
-A host is assigned the highest tier it qualifies for.
+Tiers reflect exposure, not vulnerability. A host receives the first tier it matches.
 
 | Tier | Criteria |
-|------|----------|
-| HIGH | Any high-risk service detected, OR >10 open ports |
-| MEDIUM | Any medium-risk service detected, OR >5 open ports |
-| LOW | All other hosts |
+|---|---|
+| HIGH | A high-risk service is detected, or more than 10 ports are open |
+| MEDIUM | More than 5 ports are open, or a medium-risk service is detected |
+| LOW | Everything else |
 
-**High-risk services:** `rdp`, `smb`, `netbios-ssn`, `telnet`, `ftp`, `vnc`, `winrm`
+High-risk names are `rdp`, `smb`, `netbios`, `telnet`, `ftp`, `vnc`, and `winrm`. Medium-risk names are `ssh`, `http`, `https`, `mysql`, and `mssql`.
 
-**Medium-risk services:** `ssh`, `http`, `https`, `mysql`, `mssql`
+## Sample output
 
-Service matching is exact against the first token of the Nmap service name field
-(e.g., `microsoft-ds` would not match `smb`). This is a known limitation — see below.
+```csv
+ip,hostname,os,open_ports,services,risk_tier,scan_date
+192.0.2.1,,FreeBSD 11.2-RELEASE,80|443|22,http|https|ssh,MEDIUM,2026-05-31 20:56:49
+192.0.2.120,,Microsoft Windows Server 2022,5985,winrm,HIGH,2026-05-31 20:56:49
+192.0.2.169,,Linux 4.15 - 5.19,22,ssh,MEDIUM,2026-05-31 20:56:49
+```
 
-## CSV Output Columns
+The sample predates VLAN segmentation, so all three hosts appear on one subnet. Addresses are replaced with a documentation range.
 
-| Column | Description |
-|--------|-------------|
-| IP | Host IP address |
-| Hostname | Resolved hostname or blank |
-| OS | Nmap OS detection result |
-| Open Ports | Pipe-delimited list of open ports |
-| Services | Pipe-delimited list of detected services |
-| Risk Tier | HIGH / MEDIUM / LOW |
-| Scan Date | Timestamp of scan |
+## Known limitations
 
-## Sample Output
-IP,Hostname,OS,Open Ports,Services,Risk Tier,Scan Date
-10.10.10.1,,FreeBSD 11.2-RELEASE,80|443|22,http|https|ssh,MEDIUM,2026-05-31 20:56:49
-10.10.10.120,,Microsoft Windows Server 2022,5985,winrm,HIGH,2026-05-31 20:56:49
-10.10.10.169,,Linux 4.15 - 5.19,22,ssh,MEDIUM,2026-05-31 20:56:49
+1. **Service names are matched exactly.** Nmap reports RDP as `ms-wbt-server`, SMB as `microsoft-ds`, and NetBIOS as `netbios-ssn`. None of those match the high-risk list, so a host exposing them can be rated too low. Adding the Nmap names to the list would fix this.
+2. **Context is not considered.** HTTP on a firewall administration page is riskier than HTTP on a test server, and the script rates them the same. HTTP and HTTPS findings need manual review.
+3. **The scanning host is easy to miss.** The machine running the scan should be added to the register by hand.
+4. **OS detection is a probability.** Results can show a kernel range instead of a version, and should be confirmed on the host when it matters.
+5. **One subnet per run.** Each segment needs its own scan.
 
-## Known Limitations
+## Related repositories
 
-1. **Context-blind service classification** — HTTP on a firewall admin panel carries
-   higher risk than HTTP on a general web server. The script cannot distinguish context
-   from service name alone. Manual review of HTTP/HTTPS findings is recommended.
+- [network-security-baseline](https://github.com/Alasall0/network-security-baseline), the environment this tool inventories
+- [vulnerability-management](https://github.com/Alasall0/vulnerability-management), where inventoried assets are categorized and scanned
 
-2. **Scanner blind spot** — The host running the scan (Kali, 10.10.10.117) does not
-   appear in output. This is expected Nmap behavior. Document this host manually
-   in the asset register.
+## Author
 
-3. **WinRM detection dependency** — WinRM (port 5985) is classified HIGH only when
-   the service is actively running and detected by Nmap. If WinRM is disabled on
-   a Windows host, the host may scan as MEDIUM despite being a Windows system.
-
-4. **OS detection accuracy** — Nmap OS detection is probabilistic. Results may show
-   a kernel version range (e.g., `Linux 4.15 - 5.19`) rather than the exact OS.
-   Verify with host-level inspection where precision matters.
-
-## Project Context
-
-This script is part of a six-project homelab series targeting GRC Engineer
-competencies. Project 1 establishes a network security baseline and asset inventory
-aligned to NIST CSF 2.0.
-
-See also: [pfSense Log Parser](https://github.com/Alasall0/pfsense-log-parser)
-
+Anthony LaSalle. [Portfolio](https://alasall0.github.io) and [LinkedIn](https://www.linkedin.com/in/anthony-lasalle-1819891b7).
